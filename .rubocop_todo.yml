@@ -128,6 +128,7 @@ Style/Documentation:
     - 'lib/rantly/data.rb'
     - 'lib/rantly/generator.rb'
     - 'lib/rantly/property.rb'
+    - 'lib/rantly/rbs.rb'
     - 'lib/rantly/rspec_extensions.rb'
     - 'lib/rantly/shrinks.rb'
     - 'lib/rantly/silly.rb'

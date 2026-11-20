@@ -11,18 +11,12 @@ require 'rantly'
 require 'rantly/property'
 require 'rantly/shrinks'
 
-# Generates values and method calls from RBS type signatures.
-#
-#   require 'rantly/rbs'
-#
-#   Rantly.value { from_rbs('Array[Integer | nil]') }
-#   Rantly.check_method(Foo, :bar, allow_raise: [ArgumentError])
 class Rantly
   class UnsupportedType < RuntimeError; end
 
   class ReturnTypeError < RuntimeError; end
 
-  # A constructor call whose arguments were generated, so it can build a fresh, identical receiver on demand.
+  # A constructor call with generated arguments, so identical receivers can be built repeatedly
   Construction = Struct.new(:klass, :args, :kwargs, :block) do
     def call
       klass.new(*args, **kwargs, &block)
@@ -33,14 +27,10 @@ class Rantly
     end
   end
 
-  # A generated call to a method. Implements the interface Rantly::Property uses to shrink failing data: arguments
-  # move towards smaller values (Integer, String, Hash, Array) as long as they still satisfy their RBS type.
-  # Overridden parameters are left alone, since the override may constrain values in ways the signature doesn't.
+  # A generated method call that shrinks its arguments while they still match their RBS types
   class RBSCall
     attr_reader :method_type, :args, :kwargs, :block, :receiver
 
-    # @param types [Hash] argument key (position or keyword name) => RBS type, or nil to never shrink it.
-    # @param receiver [Construction, nil] builds the object to call the method on.
     def initialize(description:, method_type:, args:, kwargs:, block:, receiver:, types:, checker:) # rubocop:disable Metrics/ParameterLists
       @description = description
       @method_type = method_type
@@ -66,7 +56,6 @@ class Rantly
       shrinkable?
     end
 
-    # Shrinks the last shrinkable argument not yet tried. Calling again moves on to the one before it.
     def shrink
       while @position >= 0
         key = @slots[@position]
@@ -115,7 +104,6 @@ class Rantly
       end
     end
 
-    # Shrinks the last shrinkable element, and once none can be shrunk drops elements from the end.
     def shrink_array(array)
       index = array.rindex { |item| item.respond_to?(:shrinkable?) && item.shrinkable? }
       return array[0...-1] if index.nil? && !array.empty?
@@ -125,15 +113,11 @@ class Rantly
     end
   end
 
-  # Support for loading signatures. Kept apart from Rantly so the ::RBS constant is never shadowed.
   module RBSSupport
     class << self
-      # @param sig [String, nil] extra signature source, e.g. for tests.
-      # @param env [RBS::Environment, nil] a resolved environment. Defaults to core plus ./sig if present.
       def builder(sig: nil, env: nil)
         return ::RBS::DefinitionBuilder.new(env: env) if env
 
-        # Loading core signatures is slow, so builders for the default environment are reused.
         (@builders ||= {})[sig] ||= ::RBS::DefinitionBuilder.new(env: build_environment(sig: sig))
       end
 
@@ -146,7 +130,6 @@ class Rantly
         ::RBS::TypeName.new(name: name, namespace: ::RBS::Namespace.new(path: path, absolute: true))
       end
 
-      # Forget loaded signatures, e.g. after editing files in ./sig.
       def reset!
         @builders = {}
       end
@@ -168,28 +151,17 @@ class Rantly
     end
   end
 
-  # Generators for classes RBS knows by name. Values are blocks evaluated inside a Rantly instance.
   @rbs_generators = {}
 
   class << self
     attr_reader :rbs_generators
 
-    # Registers how to generate instances of a class, e.g. one that has no generator built in.
-    #
-    #   Rantly.register_rbs_generator('User') { User.new(name: string(:alpha)) }
+    # Generate instances of a class with the block
     def register_rbs_generator(class_name, &block)
       @rbs_generators[class_name.to_s.delete_prefix('::')] = block
     end
 
-    # Calls +method_name+ on +klass+ with arguments generated from its RBS signature and checks every return value
-    # against the signature. Exceptions raised by the method fail the check unless listed in +allow_raise+.
-    #
-    # @param sig [String] extra RBS source, loaded on top of core and ./sig.
-    # @param env [RBS::Environment] a resolved environment to use instead of loading one.
-    # @param singleton [Boolean] check a class method instead of an instance method.
-    # @param receiver [#call] returns the object to call the method on. Defaults to +klass.new+.
-    # @param overrides [Hash] parameter name => generator (Proc or Symbol) or literal value.
-    # @param allow_raise [Array<Class>] exceptions that count as a valid outcome.
+    # Call a method with arguments generated from its RBS signature and check what it returns
     def check_method(klass, method_name, count: Rantly::Property::RANTLY_COUNT, sig: nil, env: nil, singleton: false, # rubocop:disable Metrics/ParameterLists
                      receiver: nil, overrides: {}, allow_raise: [])
       builder = RBSSupport.builder(sig: sig, env: env)
@@ -222,7 +194,6 @@ class Rantly
 
     private
 
-    # Property#check prints the minimal failing data but leaves it out of the exception. Add it to the message.
     def check_with_shrunk_report(property, count, &assertion)
       property.check(count, &assertion)
     rescue StandardError => e
@@ -248,13 +219,13 @@ class Rantly
     end
   end
 
-  # Value generation from RBS types. Included into Rantly, so it can be called inside property blocks.
+  # Generate values of RBS types
   module RBSGenerators # rubocop:disable Metrics/ModuleLength
     MAX_DEPTH = 3
     MAX_NEW_DEPTH = 6
     CORE_SCALARS = %w[Integer Float Numeric String Symbol NilClass TrueClass FalseClass Object Time].freeze
 
-    # @param type [String, RBS::Types::t] an RBS type such as +"Array[Integer | nil]"+
+    # Generate a value of an RBS type given as a string or an RBS::Types object
     def from_rbs(type, env: nil, sig: nil)
       type = ::RBS::Parser.parse_type(type) if type.is_a?(String)
       rbs_value(type, RBSSupport.builder(sig: sig, env: env), 0)
@@ -277,8 +248,6 @@ class Rantly
       end
     end
 
-    # Arguments for one call: [positional args, keyword args, block or nil, argument types]. The types map each
-    # argument (by position or keyword name) to its RBS type, or to nil when it came from an override.
     def rbs_arguments(method_type, builder, overrides, depth = 0)
       function = method_type.type
       raise UnsupportedType, "untyped parameters in `#{method_type}`" unless function.is_a?(::RBS::Types::Function)
@@ -309,7 +278,6 @@ class Rantly
       [values.merge(extra), types.merge(extra.transform_values { function.rest_keywords.type })]
     end
 
-    # `**Type options`: zero to two extra keywords, none of which clash with a keyword the method names.
     def rbs_rest_keywords(function, builder, depth)
       return {} unless function.rest_keywords
 
@@ -381,7 +349,6 @@ class Rantly
       end
     end
 
-    # Builds an instance by generating arguments for the `new` signature RBS derives from `initialize`.
     def rbs_new(type_name, builder, depth)
       rbs_construction(type_name, builder, depth).call
     end

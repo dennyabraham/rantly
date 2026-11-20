@@ -313,7 +313,6 @@ describe 'Rantly RBS integration' do
       check(:keywords, overrides: { name: -> { 'fixed' }, times: 2 })
 
       assert_equal ['fixed'], RBSFixtures::SEEN.map(&:first).uniq
-      # `times` is optional: it is either the override or the method's own default.
       assert_equal [1, 2], RBSFixtures::SEEN.map(&:last).uniq.sort
     end
 
