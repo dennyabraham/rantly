@@ -352,6 +352,26 @@ RANTLY_VERBOSE=1 # verbose and default if env is not set
 ```
 This will silence the puts, print, and pretty_print statements in property.rb.
 
+# RBS Signatures
+
+Rantly can generate data and test methods from [RBS](https://github.com/ruby/rbs) type signatures. It needs the `rbs` gem and is loaded separately:
+
+```ruby
+require 'rantly/rbs'
+```
+
+`from_rbs` generates a value of any RBS type, in any generator block:
+
+```ruby
+property_of {
+  from_rbs('Array[Integer | nil]')
+}.check { |array|
+  assert_kind_of Array, array
+}
+```
+
+`Rantly.check_method` calls a method with arguments generated from its signature and fails if the method raises, or returns a value that doesn't match its signature. Failing calls are shrunk. See `examples/02-rbs-signatures` for an example.
+
 # Shrinking
 
 Shrinking reduces the value of common types to some terminal lower bound. These functions are added to the Ruby types `Integer`, `String`, `Array`, and `Hash`.

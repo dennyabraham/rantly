@@ -1,0 +1,36 @@
+HOW TO RUN
+
+  $ gem install rbs
+  $ cd examples/02-rbs-signatures
+  $ rspec spec/tests.rb
+
+
+WHAT IT DOES
+
+  It calls the methods of a class with arguments generated from their
+  RBS signatures in sig/stats.rbs, and checks that what they return
+  matches the signature.
+
+  Stats#average is declared to return a Float, but divides integers and so
+  returns an Integer. Rantly reports the failing call, shrunk to a minimal one.
+
+  Stats#percent fails when whole is zero, which its signature cannot express.
+  The override restricts whole to positive numbers, and the receiver is
+  given explicitly to control its precision.
+
+
+EXTERNAL TESTED PROGRAM
+
+  None.
+
+
+INTERNAL MODEL
+
+  The class under test is in lib/stats.rb and its signatures in sig/stats.rbs.
+  Without a receiver, Rantly builds one from the signature of Stats#initialize.
+
+
+USED CLASSES
+
+  Stats:         the class under test
+  Rantly:        Rantly.check_method generates the calls and checks the results

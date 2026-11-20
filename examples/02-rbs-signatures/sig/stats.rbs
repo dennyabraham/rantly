@@ -1,0 +1,5 @@
+class Stats
+  def initialize: (precision: Integer) -> void
+  def average: (Array[Integer] numbers) -> Float
+  def percent: (Integer part, Integer whole) -> Float
+end
